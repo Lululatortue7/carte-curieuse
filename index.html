@@ -32,6 +32,10 @@ h1{font:600 20px/1 Fraunces,Georgia,serif;margin:0;padding:10px 14px;background:
 .tag{display:inline-block;font-size:12px;font-weight:600;color:#fff;padding:3px 10px;border-radius:999px}
 #sheet h2{font:600 24px/1.15 Fraunces,Georgia,serif;margin:10px 0 2px}
 .meta{font-size:13px;opacity:.7;margin-bottom:10px}
+.pic{margin:10px -18px 0;height:180px;background:var(--soft) center/cover no-repeat;border-radius:0}
+.pic[hidden]{display:none}
+.credit{font-size:11px;opacity:.55;margin:4px 0 0}
+.emo{font-size:30px;line-height:1;margin-right:6px;vertical-align:-4px}
 .fun{background:var(--soft);border-radius:14px;padding:12px 14px;margin:12px 0}
 .fun b{display:block;font-size:12px;margin-bottom:2px}
 .more{width:100%;min-height:46px;border:0;border-radius:12px;color:#fff;font:600 15px Inter,sans-serif;cursor:pointer}
@@ -153,6 +157,7 @@ const H = [
  ["Bonaparte à Saint-Roch",48.8653,2.3324,2.5,"5 octobre 1795","Devant l'église Saint-Roch, le jeune général Bonaparte fait tirer au canon sur des insurgés royalistes qui marchent sur la Convention.","Cette « mitraille » lui vaut le surnom de « général Vendémiaire » et lance sa carrière. Des traces d'impacts sont encore visibles sur la façade de l'église.","Insurrection royaliste du 13 vendémiaire an IV"]
 ];
 
+const EMO={"Tour Eiffel": "🗼", "Cathédrale Notre-Dame": "⛪", "Musée du Louvre": "🖼️", "Arc de Triomphe": "🎖️", "Sacré-Cœur": "⛪", "Sainte-Chapelle": "🌈", "Panthéon": "🏛️", "Musée d'Orsay": "🕰️", "Les Invalides": "⚔️", "Opéra Garnier": "👻", "Centre Pompidou": "🎨", "Obélisque de la Concorde": "🏺", "Jardin du Luxembourg": "⛵", "Père-Lachaise": "🪦", "Pont Neuf": "🌉", "Conciergerie": "🔒", "Hôtel de Ville": "🏛️", "Place des Vosges": "🧱", "Grand Palais": "✨", "Palais-Royal": "🌿", "Église Saint-Sulpice": "☀️", "Tour Saint-Jacques": "🐚", "Moulin Rouge": "💃", "Catacombes": "💀", "Arènes de Lutèce": "🏟️", "Musée de Cluny": "🦄", "Église Saint-Eustache": "🎶", "Pont Alexandre III": "🌉", "Institut de France": "📖", "Tour Montparnasse": "🏙️", "Grande Mosquée de Paris": "🕌", "Buttes-Chaumont": "🏞️", "Statue de la Liberté (Île aux Cygnes)": "🗽", "Mur des je t'aime": "❤️", "Le Passe-Muraille": "🚪", "Shakespeare and Company": "📚", "Hôtel de Sens": "💣", "Le Zouave du pont de l'Alma": "🌊", "Maison de Nicolas Flamel": "⚗️", "Bateau-Lavoir": "🖌️", "Square du Vert-Galant": "🌅", "Place Vendôme": "💎", "Pont des Arts": "🔐", "Les Deux Magots": "☕", "Église Saint-Germain-des-Prés": "⛪", "Place du Tertre": "🎨", "Le Procope": "🎩", "Passage des Panoramas": "💡", "Musée Rodin": "🤔", "Église de la Madeleine": "🏛️", "Canal Saint-Martin": "🛶", "Fontaine Saint-Michel": "⛲", "Saint-Étienne-du-Mont": "⛪", "Bouquinistes des quais": "📗", "Marché des Enfants-Rouges": "🥘", "Musée Carnavalet": "🛏️", "Rue Crémieux": "📸", "Musée de l'Orangerie": "🪷", "Jardin des Plantes": "🦒", "Pont de Bir-Hakeim": "🚇", "Trocadéro": "📷", "Maison de Balzac": "🖋️", "Le plus vieil arbre de Paris": "🌳", "Prise de la Bastille": "🏰", "Exécution de Louis XVI": "⚖️", "Assassinat d'Henri IV": "🗡️", "Libération de Paris": "🇫🇷", "Massacre de la Saint-Barthélemy": "🔔", "Premier vol humain en montgolfière": "🎈", "Première séance de cinéma": "🎬", "Vol de la Joconde": "🕵️", "Mort de Molière": "🎭", "Mur des Fédérés": "🚩", "Découverte du radium": "☢️", "Barricades de Mai 68": "✊", "Mort de Jim Morrison": "🎤", "Hemingway à Paris": "✍️", "Le Baiser de l'Hôtel de Ville": "💋", "Van Gogh à Montmartre": "🌻", "Mort de Chopin": "🎹", "Bataille d'Hernani": "📢", "Sacre de Napoléon": "👑", "Adieu à Victor Hugo": "🕯️", "Naissance d'Édith Piaf": "🎙️", "Assassinat de Jean Jaurès": "🕊️", "Mort d'Oscar Wilde": "🌹", "Bonaparte à Saint-Roch": "💥"};
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const minZoom = t => t===1?0:t===2?14:t===2.5?15:16;
 const map = L.map('map',{zoomControl:false}).setView([48.8566,2.3470],12);
@@ -191,11 +196,14 @@ function show(it){
   const label = {mon:'Monument',his:'Il s\'est passé ici',wik:'Autour de moi'}[it.k];
 
   sc.innerHTML = `<span class="tag" style="background:${colors[it.k]}">${label}</span>
-   <h2>${esc(it.n)}</h2><div class="meta">${esc([it.date, me?'à '+fmt(dist(me,[it.la,it.lo])):''].filter(Boolean).join(' · '))}</div>
+   <div class="pic" id="pic" hidden></div><p class="credit" id="credit" hidden>Photo : Wikimédia Commons</p>
+   <h2><span class="emo" aria-hidden="true">${EMO[it.n]||(it.k==='mon'?'🏛️':'📜')}</span>${esc(it.n)}</h2><div class="meta">${esc([it.date, me?'à '+fmt(dist(me,[it.la,it.lo])):''].filter(Boolean).join(' · '))}</div>
    ${it.info?`<p>${esc(it.info)}</p>`:'<p id="wi">Chargement…</p>'}
    ${it.fun?`<div class="fun"><b>Fun fact</b>${esc(it.fun)}</div>`:''}
    <button class="more" id="more" style="background:${colors[it.k]}">En savoir plus</button><div id="extra"></div>`;
   sheet.classList.add('open');
+  if(it.k==='mon' && !NOPIC.has(it.n)) wikiImage(it.w).then(u=>{const d=document.getElementById('pic');if(u&&d&&sc.dataset.n===it.n){d.style.backgroundImage='url("'+u+'")';d.hidden=false;document.getElementById('credit').hidden=false}});
+  sc.dataset.n=it.n;
   if(!it.info) wikiExtract(it.w,true).then(t=>{const p=document.getElementById('wi');if(p)p.textContent=t||'Pas de résumé disponible.'});
   document.getElementById('more').onclick = async e=>{
     e.target.hidden = true;
@@ -213,6 +221,17 @@ document.getElementById('close').onclick=()=>sheet.classList.remove('open');
 map.on('click',()=>sheet.classList.remove('open'));
 
 const cache = {};
+const NOPIC = new Set(["Maison de Nicolas Flamel"]);
+async function wikiImage(title){
+  const key='i:'+title; if(key in cache) return cache[key];
+  try{
+    const u='https://fr.wikipedia.org/w/api.php?action=query&format=json&origin=*&prop=pageimages&piprop=thumbnail&pithumbsize=800&redirects=1&titles='+encodeURIComponent(title);
+    const j=await (await fetch(u)).json();
+    const p=Object.values(j.query.pages)[0];
+    const src=p&&p.thumbnail&&p.thumbnail.source||'';
+    return cache[key]=/^https:\/\/upload\.wikimedia\.org\//.test(src)?src:'';
+  }catch(e){return ''}
+}
 async function wikiExtract(title,short){
   const key=(short?'s:':'l:')+title; if(cache[key]) return cache[key];
   try{
