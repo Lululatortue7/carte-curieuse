@@ -152,7 +152,7 @@ M.forEach(([n,la,lo,t,info,fun,w])=>items.push({k:'mon',n,la,lo,t,info,fun,w}));
 H.forEach(([n,la,lo,t,date,info,fun,w])=>items.push({k:'his',n,la,lo,t,date,info,fun,w}));
 const colors = {mon:css('--mon'),his:css('--his'),wik:css('--wik')};
 items.forEach(it=>{
-  it.m = L.circleMarker([it.la,it.lo],{radius:it.t===1?10:it.t===2?8:7,color:'#fff',weight:2.5,fillColor:colors[it.k],fillOpacity:1});
+  it.m = L.circleMarker([it.la,it.lo],{radius:it.t===1?10:it.t===2?8:7,color:'#fff',weight:2.5,fillColor:colors[it.k],fillOpacity:1,bubblingMouseEvents:false});
   it.m.on('click',()=>show(it));
 });
 
@@ -213,7 +213,7 @@ function loadWiki(){
       (j.query?.geosearch||[]).forEach(g=>{
         if(wikiSeen[g.pageid]||known.has(g.title)) return;
         const it={k:'wik',n:g.title,la:g.lat,lo:g.lon,t:3,w:g.title};
-        it.m=L.circleMarker([g.lat,g.lon],{radius:6,color:'#fff',weight:2,fillColor:colors.wik,fillOpacity:.95});
+        it.m=L.circleMarker([g.lat,g.lon],{radius:6,color:'#fff',weight:2,fillColor:colors.wik,fillOpacity:.95,bubblingMouseEvents:false});
         it.m.on('click',()=>show(it));
         wikiSeen[g.pageid]=it;
       });
