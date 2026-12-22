@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Carte curieuse</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--mon:#e8590c;--his:#7048e8;--wik:#0c8599;--me:#1971c2;--ink:#17171c;--bg:#fff;--soft:#f4f2ee;--line:#e4e0d8}
+@media(prefers-color-scheme:dark){:root{--ink:#f1efe9;--bg:#1c1b20;--soft:#2a2930;--line:#3a3941}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font:15px/1.5 Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+#map{position:fixed;inset:0}
+header{position:fixed;z-index:1000;top:calc(10px + env(safe-area-inset-top,0px));left:10px;right:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;pointer-events:none}
+header>*{pointer-events:auto}
+h1{font:600 20px/1 Fraunces,Georgia,serif;margin:0;padding:10px 14px;background:var(--bg);border-radius:14px;box-shadow:0 2px 10px #0003}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{display:flex;align-items:center;gap:6px;min-height:40px;padding:6px 12px;border-radius:999px;border:0;background:var(--bg);color:var(--ink);font:500 13px Inter,sans-serif;box-shadow:0 2px 10px #0003;cursor:pointer}
+.chip i{width:12px;height:12px;border-radius:50%;display:inline-block;border:2px solid #fff;box-shadow:0 0 0 1px #0002}
+.chip[aria-pressed=false]{opacity:.45}
+#count{position:fixed;z-index:1000;left:10px;bottom:calc(14px + env(safe-area-inset-bottom,0px));background:var(--bg);padding:6px 12px;border-radius:999px;font-size:12px;box-shadow:0 2px 10px #0003}
+#locate{position:fixed;z-index:1000;right:12px;bottom:calc(14px + env(safe-area-inset-bottom,0px));width:52px;height:52px;border-radius:50%;border:0;background:var(--bg);box-shadow:0 2px 12px #0004;cursor:pointer;display:grid;place-items:center}
+#locate svg{width:24px;height:24px;stroke:var(--me)}
+#sheet{position:fixed;z-index:1100;left:0;right:0;bottom:0;max-height:72vh;overflow:auto;background:var(--bg);border-radius:20px 20px 0 0;box-shadow:0 -6px 30px #0004;padding:10px max(18px,env(safe-area-inset-left,0px)) calc(20px + env(safe-area-inset-bottom,0px));transform:translateY(105%);transition:transform .28s ease}
+#sheet.open{transform:none}
+@media(min-width:760px){#sheet{left:auto;right:16px;bottom:16px;width:400px;border-radius:20px}}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 10px}
+.close{float:right;border:0;background:var(--soft);color:var(--ink);width:36px;height:36px;border-radius:50%;font-size:18px;cursor:pointer}
+.tag{display:inline-block;font-size:12px;font-weight:600;color:#fff;padding:3px 10px;border-radius:999px}
+#sheet h2{font:600 24px/1.15 Fraunces,Georgia,serif;margin:10px 0 2px}
+.meta{font-size:13px;opacity:.7;margin-bottom:10px}
+.fun{background:var(--soft);border-radius:14px;padding:12px 14px;margin:12px 0}
+.fun b{display:block;font-size:12px;margin-bottom:2px}
+.more{width:100%;min-height:46px;border:0;border-radius:12px;color:#fff;font:600 15px Inter,sans-serif;cursor:pointer}
+#extra{margin-top:12px;font-size:14px}
+#extra a{color:inherit;font-weight:600}
+.me-dot{width:18px;height:18px;border-radius:50%;background:var(--me);border:3px solid #fff;box-shadow:0 0 0 6px #1971c240}
+.leaflet-container{font:inherit}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<header>
+  <h1>Carte curieuse</h1>
+  <div class="chips">
+    <button class="chip" id="t-mon" aria-pressed="true"><i style="background:var(--mon)"></i>Monuments</button>
+    <button class="chip" id="t-his" aria-pressed="true"><i style="background:var(--his)"></i>Il s'est passé ici</button>
+    <button class="chip" id="t-wik" aria-pressed="true"><i style="background:var(--wik)"></i>Autour de moi</button>
+  </div>
+</header>
+<div id="count">Chargement…</div>
+<button id="locate" title="Me recentrer" aria-label="Me recentrer"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+<div id="sheet" role="dialog" aria-live="polite"><div class="grab"></div><button class="close" id="close" aria-label="Fermer">×</button><div id="sc"></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+// t: tier (1 = visible dès l'échelle de Paris, 2 = zoom 14+, 3 = zoom 16+), w: article Wikipédia
+const M = [
+ // Les 15 incontournables
+ ["Tour Eiffel",48.8584,2.2945,1,"Construite par l'entreprise de Gustave Eiffel pour l'Exposition universelle de 1889, 330 m de haut. Elle devait être démontée au bout de 20 ans.","Avec la dilatation du métal, elle peut prendre une quinzaine de centimètres en été.","Tour Eiffel"],
+ ["Cathédrale Notre-Dame",48.8530,2.3499,1,"Chef-d'œuvre gothique commencé en 1163, ravagé par l'incendie de 2019 et rouvert en décembre 2024.","Sur le parvis, une plaque marque le point zéro des routes de France : les distances depuis Paris se mesurent à partir d'ici.","Cathédrale Notre-Dame de Paris"],
+ ["Musée du Louvre",48.8606,2.3376,1,"Ancien palais des rois de France devenu musée en 1793, le plus visité au monde.","C'était d'abord une forteresse de Philippe Auguste (vers 1190) : ses fondations se visitent encore au sous-sol.","Musée du Louvre"],
+ ["Arc de Triomphe",48.8738,2.2950,1,"Voulu par Napoléon en 1806, achevé en 1836. La tombe du Soldat inconnu y repose depuis 1921.","En 1919, l'aviateur Charles Godefroy est passé en avion sous l'arche.","Arc de triomphe de l'Étoile"],
+ ["Sacré-Cœur",48.8867,2.3431,1,"Basilique au sommet de la butte Montmartre, construite de 1875 à 1914.","Sa pierre de Château-Landon blanchit avec la pluie : c'est pour ça qu'elle reste si blanche.","Basilique du Sacré-Cœur de Montmartre"],
+ ["Sainte-Chapelle",48.8554,2.3450,1,"Construite par Saint Louis pour abriter la couronne d'épines, consacrée en 1248.","Ses vitraux racontent plus de 1 100 scènes de la Bible sur environ 600 m².","Sainte-Chapelle"],
+ ["Panthéon",48.8462,2.3464,1,"Ancienne église devenue temple des grands hommes : Voltaire, Hugo, Curie, Joséphine Baker…","En 1851, Léon Foucault y a prouvé la rotation de la Terre avec son pendule.","Panthéon (Paris)"],
+ ["Musée d'Orsay",48.8600,2.3266,1,"Ancienne gare construite pour l'Exposition de 1900, musée de l'impressionnisme depuis 1986.","Le peintre Édouard Detaille trouvait que la gare « avait l'air d'un palais des Beaux-Arts ». Il avait vu juste.","Musée d'Orsay"],
+ ["Les Invalides",48.8550,2.3125,1,"Fondé par Louis XIV pour les soldats blessés. Le tombeau de Napoléon est sous le dôme.","Le dôme a été redoré en 1989 avec plus de 12 kg d'or.","Hôtel des Invalides"],
+ ["Opéra Garnier",48.8720,2.3316,1,"Palais de l'opéra inauguré en 1875, symbole du Second Empire.","Il cache sous lui un vrai réservoir d'eau, qui a inspiré le lac du Fantôme de l'Opéra.","Opéra Garnier"],
+ ["Centre Pompidou",48.8607,2.3522,1,"Musée d'art moderne inauguré en 1977, avec ses tuyaux à l'extérieur.","Les couleurs des tuyaux ont un sens : bleu pour l'air, vert pour l'eau, jaune pour l'électricité, rouge pour les déplacements.","Centre Pompidou"],
+ ["Obélisque de la Concorde",48.8656,2.3212,1,"Obélisque de Louxor, vieux de plus de 3 000 ans, offert par l'Égypte et dressé en 1836.","Son sommet doré n'a été ajouté qu'en 1998.","Obélisque de Louxor"],
+ ["Jardin du Luxembourg",48.8462,2.3372,1,"Jardin créé pour Marie de Médicis en 1612. Le palais abrite aujourd'hui le Sénat.","Une petite statue de la Liberté se cache dans le jardin.","Jardin du Luxembourg"],
+ ["Père-Lachaise",48.8614,2.3933,1,"Le plus grand cimetière de Paris : Chopin, Piaf, Jim Morrison, Oscar Wilde…","Boudé à son ouverture en 1804, il a fait venir les restes de Molière et La Fontaine pour attirer du monde.","Cimetière du Père-Lachaise"],
+ ["Pont Neuf",48.8572,2.3413,1,"Achevé en 1607 sous Henri IV, premier pont de Paris sans maisons dessus.","Malgré son nom, c'est le plus vieux pont de Paris encore debout.","Pont Neuf"],
+ // Zoom 14+
+ ["Conciergerie",48.8560,2.3457,2,"Palais médiéval des rois devenu prison pendant la Révolution.","Marie-Antoinette y a passé ses dernières semaines en 1793.","Conciergerie"],
+ ["Hôtel de Ville",48.8566,2.3522,2,"Siège de la mairie de Paris, reconstruit après l'incendie de la Commune en 1871.","La place devant s'appelait place de Grève : c'est de là que vient « faire grève ».","Hôtel de ville de Paris"],
+ ["Place des Vosges",48.8556,2.3655,2,"Plus ancienne place planifiée de Paris, inaugurée en 1612.","Victor Hugo a vécu au n° 6 : son appartement est un musée gratuit.","Place des Vosges"],
+ ["Grand Palais",48.8661,2.3125,2,"Construit pour l'Exposition universelle de 1900, célèbre pour sa grande verrière.","Il a accueilli des concours hippiques, des salons de l'auto… et les épreuves d'escrime des JO 2024.","Grand Palais"],
+ ["Palais-Royal",48.8638,2.3372,2,"Ancien palais de Richelieu, avec un jardin calme et les colonnes de Buren (1986).","Les colonnes ont fait scandale à leur installation : on parlait de « vandalisme ».","Palais-Royal"],
+ ["Église Saint-Sulpice",48.8510,2.3348,2,"Deuxième plus grande église de Paris, avec des fresques de Delacroix.","Une ligne de laiton au sol (le gnomon) servait à repérer les équinoxes avec un rayon de soleil.","Église Saint-Sulpice de Paris"],
+ ["Tour Saint-Jacques",48.8580,2.3488,2,"Seul reste d'une église du XVIe siècle, point de départ vers Saint-Jacques-de-Compostelle.","Pascal y aurait refait ses expériences sur la pression de l'air : sa statue est à la base.","Tour Saint-Jacques"],
+ ["Moulin Rouge",48.8841,2.3322,2,"Cabaret ouvert en 1889, berceau du French cancan.","Toulouse-Lautrec y avait sa table et peignait les danseuses.","Moulin Rouge"],
+ ["Catacombes",48.8339,2.3324,2,"Anciennes carrières où les ossements des cimetières parisiens ont été transférés à partir de 1786.","Elles contiennent les restes de plusieurs millions de Parisiens.","Catacombes de Paris"],
+ ["Arènes de Lutèce",48.8453,2.3527,2,"Amphithéâtre gallo-romain du Ier siècle, redécouvert en 1869.","Victor Hugo a fait campagne pour les sauver. Aujourd'hui on y joue à la pétanque.","Arènes de Lutèce"],
+ ["Musée de Cluny",48.8505,2.3439,2,"Musée du Moyen Âge installé dans des thermes romains et un hôtel du XVe siècle.","On y voit la tapisserie de La Dame à la licorne.","Musée de Cluny - musée national du Moyen Âge"],
+ ["Église Saint-Eustache",48.8634,2.3451,2,"Immense église des Halles, gothique dehors, Renaissance dedans.","Elle a l'un des plus grands orgues de France, avec environ 8 000 tuyaux.","Église Saint-Eustache de Paris"],
+ ["Pont Alexandre III",48.8639,2.3136,2,"Pont très doré inauguré pour l'Exposition de 1900, symbole de l'amitié franco-russe.","Il est volontairement bas pour ne pas cacher la vue sur les Invalides.","Pont Alexandre-III"],
+ ["Institut de France",48.8576,2.3374,2,"Coupole de l'Académie française, fondée par Richelieu en 1635.","Les académiciens sont surnommés « les Immortels ».","Institut de France"],
+ ["Tour Montparnasse",48.8421,2.3219,2,"Gratte-ciel de 210 m terminé en 1973.","La blague : la plus belle vue de Paris, c'est d'en haut, parce qu'on ne voit pas la tour.","Tour Montparnasse"],
+ ["Grande Mosquée de Paris",48.8420,2.3551,2,"Inaugurée en 1926 en hommage aux soldats musulmans de la Première Guerre mondiale.","Son salon de thé et son hammam sont ouverts à tous.","Grande Mosquée de Paris"],
+ ["Buttes-Chaumont",48.8809,2.3828,2,"Parc créé en 1867 sur d'anciennes carrières de gypse.","La falaise et la grotte sont en partie artificielles, en ciment.","Parc des Buttes-Chaumont"],
+ // Zoom 16+
+ ["Statue de la Liberté (Île aux Cygnes)",48.8500,2.2797,3,"Réplique offerte par les Américains de Paris en 1889.","Elle regarde vers l'ouest, en direction de sa grande sœur de New York.","Liberté éclairant le monde"],
+ ["Mur des je t'aime",48.8848,2.3387,3,"Mur de 40 m² où « je t'aime » est écrit dans plus de 250 langues.","Les éclats rouges représentent les morceaux d'un cœur brisé.","Mur des je t'aime"],
+ ["Le Passe-Muraille",48.8874,2.3378,3,"Statue d'un homme qui sort du mur, inspirée d'une nouvelle de Marcel Aymé.","C'est Jean Marais, l'acteur, qui l'a sculptée en 1989.","Le Passe-muraille"],
+ ["Shakespeare and Company",48.8526,2.3471,3,"Librairie anglophone mythique face à Notre-Dame.","De jeunes écrivains peuvent y dormir entre les rayons en échange de quelques heures de travail.","Shakespeare and Company (librairie)"],
+ ["Galerie Vivienne",48.8664,2.3399,3,"Passage couvert de 1823, avec mosaïques et verrière.","Les passages couverts étaient les centres commerciaux du XIXe siècle.","Galerie Vivienne"],
+ ["Hôtel de Sens",48.8535,2.3591,3,"Un des rares hôtels particuliers médiévaux de Paris, fin XVe siècle.","Un boulet de canon de la révolution de 1830 est encore incrusté dans sa façade.","Hôtel de Sens"],
+ ["Le Zouave du pont de l'Alma",48.8640,2.3020,3,"Statue d'un soldat sur une pile du pont.","Les Parisiens s'en servent pour mesurer les crues : en 1910, l'eau lui arrivait aux épaules.","Pont de l'Alma"],
+ ["Mètre étalon",48.8494,2.3329,3,"Un des mètres étalons gravés dans la pierre en 1796, rue de Vaugirard.","Ils ont été posés pour habituer les Parisiens à la nouvelle mesure.","Mètre étalon"],
+ ["Maison de Nicolas Flamel",48.8634,2.3536,3,"Maison construite en 1407, souvent citée comme la plus vieille de Paris.","Flamel a la réputation d'alchimiste — il apparaît même dans Harry Potter.","Nicolas Flamel"],
+ ["Bateau-Lavoir",48.8866,2.3375,3,"Ateliers d'artistes de Montmartre au début du XXe siècle.","Picasso y a peint Les Demoiselles d'Avignon en 1907.","Bateau-Lavoir"],
+ ["Vigne de Montmartre",48.8878,2.3405,3,"Une des dernières vignes de Paris, plantée en 1933.","Les vendanges sont fêtées chaque octobre.","Clos Montmartre"],
+ ["Fontaine Stravinsky",48.8593,2.3515,3,"Fontaine de Tinguely et Niki de Saint Phalle, 1983.","Chaque sculpture évoque une œuvre du compositeur Stravinsky.","Fontaine Stravinsky"],
+ ["Square du Vert-Galant",48.8575,2.3400,3,"Pointe de l'île de la Cité, au ras de l'eau.","« Vert-Galant » était le surnom d'Henri IV, connu pour ses nombreuses conquêtes.","Square du Vert-Galant"]
+];
+const H = [
+ ["Prise de la Bastille",48.8532,2.3691,1,"14 juillet 1789","Les Parisiens s'emparent de la forteresse-prison, symbole de l'arbitraire royal.","Il n'y avait que sept prisonniers à l'intérieur ce jour-là.","Prise de la Bastille"],
+ ["Exécution de Louis XVI",48.8664,2.3204,1,"21 janvier 1793","Le roi est guillotiné sur ce qui s'appelait alors la place de la Révolution. Marie-Antoinette le sera ici en octobre.","La place a changé quatre fois de nom avant de devenir la Concorde.","Exécution de Louis XVI"],
+ ["Assassinat d'Henri IV",48.8603,2.3477,1,"14 mai 1610","Rue de la Ferronnerie, Ravaillac poignarde le roi dans son carrosse.","Le carrosse était bloqué par un embouteillage. Un marquage au sol rappelle l'endroit.","Assassinat d'Henri IV"],
+ ["Libération de Paris",48.8569,2.3512,1,"25 août 1944","À l'Hôtel de Ville, de Gaulle prononce : « Paris outragé, Paris brisé, Paris martyrisé, mais Paris libéré ! »","Hitler aurait demandé « Paris brûle-t-il ? » : le général von Choltitz n'a pas exécuté l'ordre de destruction.","Libération de Paris"],
+ ["Massacre de la Saint-Barthélemy",48.8604,2.3418,1,"24 août 1572","L'amiral de Coligny, chef protestant, est assassiné près d'ici, rue de Béthisy. Le massacre s'étend à toute la ville.","Le signal aurait été donné par les cloches de Saint-Germain-l'Auxerrois, juste à côté.","Massacre de la Saint-Barthélemy"],
+ ["Premier vol humain en montgolfière",48.8606,2.2700,2,"21 novembre 1783","Pilâtre de Rozier et le marquis d'Arlandes décollent du château de la Muette.","Ils ont parcouru environ 9 km en 25 minutes, en alimentant le feu avec de la paille.","Montgolfière"],
+ ["Première séance de cinéma",48.8710,2.3318,2,"28 décembre 1895","Au Grand Café, boulevard des Capucines, les frères Lumière font la première projection payante.","Il n'y avait qu'une trentaine de spectateurs.","Cinématographe"],
+ ["Vol de la Joconde",48.8600,2.3364,2,"21 août 1911","Vincenzo Peruggia, un vitrier, sort du Louvre avec la Joconde sous sa blouse.","Apollinaire a été arrêté et Picasso interrogé. Le tableau a été retrouvé en Italie deux ans plus tard.","Vol de La Joconde"],
+ ["Mort de Molière",48.8667,2.3372,2,"17 février 1673","Molière meurt chez lui rue de Richelieu, quelques heures après avoir joué Le Malade imaginaire.","Il a joué malade… le rôle d'un faux malade.","Molière"],
+ ["Mur des Fédérés",48.8590,2.3990,2,"28 mai 1871","Derniers combats de la Commune : 147 fédérés sont fusillés contre ce mur du Père-Lachaise.","La Semaine sanglante a fait des milliers de morts.","Mur des Fédérés"],
+ ["Découverte du radium",48.8417,2.3470,2,"1898","Pierre et Marie Curie découvrent le polonium puis le radium dans un hangar de l'École de physique et chimie, rue Vauquelin.","Leurs carnets sont encore radioactifs et se consultent avec des protections.","Radium"],
+ ["Barricades de Mai 68",48.8433,2.3417,2,"10-11 mai 1968","Nuit des barricades rue Gay-Lussac : les étudiants dépavent la rue.","D'où le slogan « Sous les pavés, la plage ».","Mai 68"],
+ ["Mort de Jim Morrison",48.8526,2.3626,3,"3 juillet 1971","Le chanteur des Doors meurt au 17-19 rue Beautreillis.","Sa tombe au Père-Lachaise est une des plus visitées du cimetière.","Jim Morrison"],
+ ["Hemingway à Paris",48.8462,2.3502,3,"1922-1923","Le jeune Hemingway vit au 74 rue du Cardinal-Lemoine.","Il racontera ces années pauvres et heureuses dans Paris est une fête.","Paris est une fête"],
+ ["Le Baiser de l'Hôtel de Ville",48.8573,2.3506,3,"1950","Robert Doisneau photographie un couple qui s'embrasse devant l'Hôtel de Ville.","La photo était mise en scène, avec des acteurs payés.","Le Baiser de l'hôtel de ville"],
+ ["Van Gogh à Montmartre",48.8870,2.3348,3,"1886-1888","Vincent van Gogh vit au 54 rue Lepic avec son frère Théo.","Il y a peint plus de 200 toiles en deux ans.","Vincent van Gogh"]
+];
+
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const minZoom = t => t===1?0:t===2?14:16;
+const map = L.map('map',{zoomControl:false}).setView([48.8566,2.3470],12);
+// Fonds de carte sans clé d'API, avec bascule automatique si l'un échoue
+const BASES=[
+ ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'© Esri · OpenStreetMap'}],
+ ['https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}],
+ ['https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png',{maxZoom:19,subdomains:'abc',attribution:'© OpenStreetMap France'}]
+];
+let bi=0,base=null,errs=0;
+function setBase(){
+  if(base) map.removeLayer(base);
+  errs=0; base=L.tileLayer(BASES[bi][0],BASES[bi][1]).addTo(map);
+  base.on('tileerror',()=>{ if(++errs>=4 && bi<BASES.length-1){ bi++; setBase(); } });
+}
+setBase();
+
+const layers = {mon:L.layerGroup().addTo(map),his:L.layerGroup().addTo(map),wik:L.layerGroup().addTo(map)};
+const on = {mon:true,his:true,wik:true};
+const items = [];
+M.forEach(([n,la,lo,t,info,fun,w])=>items.push({k:'mon',n,la,lo,t,info,fun,w}));
+H.forEach(([n,la,lo,t,date,info,fun,w])=>items.push({k:'his',n,la,lo,t,date,info,fun,w}));
+const colors = {mon:css('--mon'),his:css('--his'),wik:css('--wik')};
+items.forEach(it=>{
+  it.m = L.circleMarker([it.la,it.lo],{radius:it.t===1?10:it.t===2?8:7,color:'#fff',weight:2.5,fillColor:colors[it.k],fillOpacity:1});
+  it.m.on('click',()=>show(it));
+});
+
+let me = null, meMarker = null, meCircle = null;
+const sheet = document.getElementById('sheet'), sc = document.getElementById('sc');
+const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dist = (a,b)=>{const R=6371e3,r=Math.PI/180,dl=(b[0]-a[0])*r,dg=(b[1]-a[1])*r,x=Math.sin(dl/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dg/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
+const fmt = d => d<1000?Math.round(d/10)*10+' m':(d/1000).toFixed(1).replace('.',',')+' km';
+
+function show(it){
+  const label = {mon:'Monument',his:'Il s\'est passé ici',wik:'Autour de moi'}[it.k];
+
+  sc.innerHTML = `<span class="tag" style="background:${colors[it.k]}">${label}</span>
+   <h2>${esc(it.n)}</h2><div class="meta">${esc([it.date, me?'à '+fmt(dist(me,[it.la,it.lo])):''].filter(Boolean).join(' · '))}</div>
+   ${it.info?`<p>${esc(it.info)}</p>`:'<p id="wi">Chargement…</p>'}
+   ${it.fun?`<div class="fun"><b>Fun fact</b>${esc(it.fun)}</div>`:''}
+   <button class="more" id="more" style="background:${colors[it.k]}">En savoir plus</button><div id="extra"></div>`;
+  sheet.classList.add('open');
+  if(!it.info) wikiExtract(it.w,true).then(t=>{const p=document.getElementById('wi');if(p)p.textContent=t||'Pas de résumé disponible.'});
+  document.getElementById('more').onclick = async e=>{
+    e.target.hidden = true;
+    const ex = document.getElementById('extra');
+    ex.textContent = 'Chargement…';
+    const t = await wikiExtract(it.w,false);
+    ex.innerHTML = '';
+    if(t){t.split('\n').filter(Boolean).slice(0,6).forEach(par=>{const p=document.createElement('p');p.textContent=par;ex.appendChild(p)})}
+    else ex.textContent='Impossible de charger plus d\'infos (connexion ?).';
+    const a=document.createElement('a');a.href='https://fr.wikipedia.org/wiki/'+encodeURIComponent(it.w.replace(/ /g,'_'));a.target='_blank';a.rel='noopener';a.textContent='Lire l\'article complet sur Wikipédia →';
+    const p=document.createElement('p');p.appendChild(a);ex.appendChild(p);
+  };
+}
+document.getElementById('close').onclick=()=>sheet.classList.remove('open');
+map.on('click',()=>sheet.classList.remove('open'));
+
+const cache = {};
+async function wikiExtract(title,short){
+  const key=(short?'s:':'l:')+title; if(cache[key]) return cache[key];
+  try{
+    const u='https://fr.wikipedia.org/w/api.php?action=query&format=json&origin=*&prop=extracts&explaintext=1&redirects=1'+(short?'&exsentences=3':'&exintro=1')+'&titles='+encodeURIComponent(title);
+    const j=await (await fetch(u)).json();
+    const p=Object.values(j.query.pages)[0];
+    return cache[key]=(p&&p.extract)||'';
+  }catch(e){return ''}
+}
+
+// Couche "Autour de moi" : articles Wikipédia géolocalisés, partout dans le monde, à partir du zoom 15
+const known = new Set(items.map(i=>i.w));
+const wikiSeen = {};
+let wt=null;
+function loadWiki(){
+  clearTimeout(wt);
+  wt=setTimeout(async()=>{
+    if(!on.wik||map.getZoom()<15) return;
+    const c=map.getCenter();
+    try{
+      const u=`https://fr.wikipedia.org/w/api.php?action=query&format=json&origin=*&list=geosearch&gscoord=${c.lat}|${c.lng}&gsradius=1500&gslimit=60`;
+      const j=await (await fetch(u)).json();
+      (j.query?.geosearch||[]).forEach(g=>{
+        if(wikiSeen[g.pageid]||known.has(g.title)) return;
+        const it={k:'wik',n:g.title,la:g.lat,lo:g.lon,t:3,w:g.title};
+        it.m=L.circleMarker([g.lat,g.lon],{radius:6,color:'#fff',weight:2,fillColor:colors.wik,fillOpacity:.95});
+        it.m.on('click',()=>show(it));
+        wikiSeen[g.pageid]=it;
+      });
+      refresh();
+    }catch(e){}
+  },400);
+}
+
+function refresh(){
+  const z=map.getZoom(), b=map.getBounds().pad(.2); let n=0;
+  for(const it of items){
+    const vis=on[it.k]&&z>=minZoom(it.t)&&b.contains(it.m.getLatLng());
+    if(vis){layers[it.k].addLayer(it.m);n++} else layers[it.k].removeLayer(it.m);
+  }
+  for(const it of Object.values(wikiSeen)){
+    const vis=on.wik&&z>=15&&b.contains(it.m.getLatLng());
+    if(vis){layers.wik.addLayer(it.m);n++} else layers.wik.removeLayer(it.m);
+  }
+  document.getElementById('count').textContent = n+' lieu'+(n>1?'x':'')+' ici'+(z<14?' · zoome pour en voir plus':'');
+}
+map.on('zoomend moveend',()=>{refresh();loadWiki()});
+
+['mon','his','wik'].forEach(k=>{
+  const b=document.getElementById('t-'+k);
+  b.onclick=()=>{on[k]=!on[k];b.setAttribute('aria-pressed',on[k]);refresh();loadWiki()};
+});
+
+// Position GPS
+let first=true;
+function located(p){
+  me=[p.coords.latitude,p.coords.longitude];
+  const icon=L.divIcon({className:'',html:'<div class="me-dot"></div>',iconSize:[18,18],iconAnchor:[9,9]});
+  if(!meMarker){meMarker=L.marker(me,{icon,zIndexOffset:1000}).addTo(map);meCircle=L.circle(me,{radius:p.coords.accuracy,color:css('--me'),weight:1,fillOpacity:.08}).addTo(map)}
+  else{meMarker.setLatLng(me);meCircle.setLatLng(me).setRadius(p.coords.accuracy)}
+  if(first){first=false;map.setView(me,16)}
+}
+function failed(){
+  if(first){document.getElementById('count').textContent='Position indisponible · carte centrée sur Paris';}
+}
+if(navigator.geolocation){
+  navigator.geolocation.watchPosition(located,failed,{enableHighAccuracy:true,maximumAge:10000,timeout:20000});
+}else failed();
+document.getElementById('locate').onclick=()=>{ if(me) map.setView(me,Math.max(map.getZoom(),16)); else { first=true; navigator.geolocation?.getCurrentPosition(located,failed,{enableHighAccuracy:true}); } };
+
+refresh();
+}
+</script>
+</body>
+</html>
