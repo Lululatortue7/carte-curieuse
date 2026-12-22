@@ -48,7 +48,6 @@ h1{font:600 20px/1 Fraunces,Georgia,serif;margin:0;padding:10px 14px;background:
   <div class="chips">
     <button class="chip" id="t-mon" aria-pressed="true"><i style="background:var(--mon)"></i>Monuments</button>
     <button class="chip" id="t-his" aria-pressed="true"><i style="background:var(--his)"></i>Il s'est passé ici</button>
-    <button class="chip" id="t-wik" aria-pressed="true"><i style="background:var(--wik)"></i>Autour de moi</button>
   </div>
 </header>
 <div id="count">Chargement…</div>
@@ -99,14 +98,10 @@ const M = [
  ["Mur des je t'aime",48.8848,2.3387,3,"Mur de 40 m² où « je t'aime » est écrit dans plus de 250 langues.","Les éclats rouges représentent les morceaux d'un cœur brisé.","Mur des je t'aime"],
  ["Le Passe-Muraille",48.8874,2.3378,3,"Statue d'un homme qui sort du mur, inspirée d'une nouvelle de Marcel Aymé.","C'est Jean Marais, l'acteur, qui l'a sculptée en 1989.","Le Passe-muraille"],
  ["Shakespeare and Company",48.8526,2.3471,3,"Librairie anglophone mythique face à Notre-Dame.","De jeunes écrivains peuvent y dormir entre les rayons en échange de quelques heures de travail.","Shakespeare and Company (librairie)"],
- ["Galerie Vivienne",48.8664,2.3399,3,"Passage couvert de 1823, avec mosaïques et verrière.","Les passages couverts étaient les centres commerciaux du XIXe siècle.","Galerie Vivienne"],
  ["Hôtel de Sens",48.8535,2.3591,3,"Un des rares hôtels particuliers médiévaux de Paris, fin XVe siècle.","Un boulet de canon de la révolution de 1830 est encore incrusté dans sa façade.","Hôtel de Sens"],
  ["Le Zouave du pont de l'Alma",48.8640,2.3020,3,"Statue d'un soldat sur une pile du pont.","Les Parisiens s'en servent pour mesurer les crues : en 1910, l'eau lui arrivait aux épaules.","Pont de l'Alma"],
- ["Mètre étalon",48.8494,2.3329,3,"Un des mètres étalons gravés dans la pierre en 1796, rue de Vaugirard.","Ils ont été posés pour habituer les Parisiens à la nouvelle mesure.","Mètre étalon"],
  ["Maison de Nicolas Flamel",48.8634,2.3536,3,"Maison construite en 1407, souvent citée comme la plus vieille de Paris.","Flamel a la réputation d'alchimiste — il apparaît même dans Harry Potter.","Nicolas Flamel"],
  ["Bateau-Lavoir",48.8866,2.3375,3,"Ateliers d'artistes de Montmartre au début du XXe siècle.","Picasso y a peint Les Demoiselles d'Avignon en 1907.","Bateau-Lavoir"],
- ["Vigne de Montmartre",48.8878,2.3405,3,"Une des dernières vignes de Paris, plantée en 1933.","Les vendanges sont fêtées chaque octobre.","Clos Montmartre"],
- ["Fontaine Stravinsky",48.8593,2.3515,3,"Fontaine de Tinguely et Niki de Saint Phalle, 1983.","Chaque sculpture évoque une œuvre du compositeur Stravinsky.","Fontaine Stravinsky"],
  ["Square du Vert-Galant",48.8575,2.3400,3,"Pointe de l'île de la Cité, au ras de l'eau.","« Vert-Galant » était le surnom d'Henri IV, connu pour ses nombreuses conquêtes.","Square du Vert-Galant"]
 ];
 const H = [
@@ -145,8 +140,8 @@ function setBase(){
 }
 setBase();
 
-const layers = {mon:L.layerGroup().addTo(map),his:L.layerGroup().addTo(map),wik:L.layerGroup().addTo(map)};
-const on = {mon:true,his:true,wik:true};
+const layers = {mon:L.layerGroup().addTo(map),his:L.layerGroup().addTo(map)};
+const on = {mon:true,his:true};
 const items = [];
 M.forEach(([n,la,lo,t,info,fun,w])=>items.push({k:'mon',n,la,lo,t,info,fun,w}));
 H.forEach(([n,la,lo,t,date,info,fun,w])=>items.push({k:'his',n,la,lo,t,date,info,fun,w}));
@@ -198,47 +193,19 @@ async function wikiExtract(title,short){
   }catch(e){return ''}
 }
 
-// Couche "Autour de moi" : articles Wikipédia géolocalisés, partout dans le monde, à partir du zoom 15
-const known = new Set(items.map(i=>i.w));
-const wikiSeen = {};
-let wt=null;
-function loadWiki(){
-  clearTimeout(wt);
-  wt=setTimeout(async()=>{
-    if(!on.wik||map.getZoom()<15) return;
-    const c=map.getCenter();
-    try{
-      const u=`https://fr.wikipedia.org/w/api.php?action=query&format=json&origin=*&list=geosearch&gscoord=${c.lat}|${c.lng}&gsradius=1500&gslimit=60`;
-      const j=await (await fetch(u)).json();
-      (j.query?.geosearch||[]).forEach(g=>{
-        if(wikiSeen[g.pageid]||known.has(g.title)) return;
-        const it={k:'wik',n:g.title,la:g.lat,lo:g.lon,t:3,w:g.title};
-        it.m=L.circleMarker([g.lat,g.lon],{radius:6,color:'#fff',weight:2,fillColor:colors.wik,fillOpacity:.95,bubblingMouseEvents:false});
-        it.m.on('click',()=>show(it));
-        wikiSeen[g.pageid]=it;
-      });
-      refresh();
-    }catch(e){}
-  },400);
-}
-
 function refresh(){
   const z=map.getZoom(), b=map.getBounds().pad(.2); let n=0;
   for(const it of items){
     const vis=on[it.k]&&z>=minZoom(it.t)&&b.contains(it.m.getLatLng());
     if(vis){layers[it.k].addLayer(it.m);n++} else layers[it.k].removeLayer(it.m);
   }
-  for(const it of Object.values(wikiSeen)){
-    const vis=on.wik&&z>=15&&b.contains(it.m.getLatLng());
-    if(vis){layers.wik.addLayer(it.m);n++} else layers.wik.removeLayer(it.m);
-  }
   document.getElementById('count').textContent = n+' lieu'+(n>1?'x':'')+' ici'+(z<14?' · zoome pour en voir plus':'');
 }
-map.on('zoomend moveend',()=>{refresh();loadWiki()});
+map.on('zoomend moveend',refresh);
 
-['mon','his','wik'].forEach(k=>{
+['mon','his'].forEach(k=>{
   const b=document.getElementById('t-'+k);
-  b.onclick=()=>{on[k]=!on[k];b.setAttribute('aria-pressed',on[k]);refresh();loadWiki()};
+  b.onclick=()=>{on[k]=!on[k];b.setAttribute('aria-pressed',on[k]);refresh()};
 });
 
 // Position GPS
