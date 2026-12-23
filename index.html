@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Carte curieuse</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#d6202a">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -22,6 +26,8 @@ h1{font:600 20px/1 Fraunces,Georgia,serif;margin:0;padding:10px 14px;background:
 .chip i{width:12px;height:12px;border-radius:50%;display:inline-block;border:2px solid #fff;box-shadow:0 0 0 1px #0002}
 .chip[aria-pressed=false]{opacity:.45}
 #count{position:fixed;z-index:1000;left:10px;bottom:calc(14px + env(safe-area-inset-bottom,0px));background:var(--bg);padding:6px 12px;border-radius:999px;font-size:12px;box-shadow:0 2px 10px #0003}
+#toast{position:fixed;z-index:1200;left:12px;right:12px;top:calc(110px + env(safe-area-inset-top,0px));max-width:420px;margin:auto;background:var(--bg);color:var(--ink);border-radius:14px;box-shadow:0 6px 24px #0005;padding:12px 14px;font-size:14px;cursor:pointer}
+#toast b{display:block;font-size:15px}
 #locate{position:fixed;z-index:1000;right:12px;bottom:calc(14px + env(safe-area-inset-bottom,0px));width:52px;height:52px;border-radius:50%;border:0;background:var(--bg);box-shadow:0 2px 12px #0004;cursor:pointer;display:grid;place-items:center}
 #locate svg{width:24px;height:24px;stroke:var(--me)}
 #sheet{position:fixed;z-index:1100;left:0;right:0;bottom:0;max-height:72vh;overflow:auto;background:var(--bg);border-radius:20px 20px 0 0;box-shadow:0 -6px 30px #0004;padding:10px max(18px,env(safe-area-inset-left,0px)) calc(20px + env(safe-area-inset-bottom,0px));transform:translateY(105%);transition:transform .28s ease}
@@ -54,9 +60,11 @@ h1{font:600 20px/1 Fraunces,Georgia,serif;margin:0;padding:10px 14px;background:
   <div class="chips">
     <button class="chip" id="t-mon" aria-pressed="true"><i style="background:var(--mon)"></i>Monuments</button>
     <button class="chip" id="t-his" aria-pressed="true"><i style="background:var(--his)"></i>Ça s'est passé ici</button>
+    <button class="chip" id="t-near" aria-pressed="false">🔔 Alertes à 100 m</button>
   </div>
 </header>
 <div id="count">Chargement…</div>
+<div id="toast" hidden></div>
 <button id="locate" title="Me recentrer" aria-label="Me recentrer"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
 <div id="sheet" role="dialog" aria-live="polite"><div class="grab"></div><button class="close" id="close" aria-label="Fermer">×</button><div id="sc"></div></div>
 
@@ -385,6 +393,44 @@ function located(p){
   if(!meMarker){meMarker=L.marker(me,{icon,zIndexOffset:1000}).addTo(map);meCircle=L.circle(me,{radius:p.coords.accuracy,color:css('--me'),weight:1,fillOpacity:.08}).addTo(map)}
   else{meMarker.setLatLng(me);meCircle.setLatLng(me).setRadius(p.coords.accuracy)}
   if(first){first=false;map.setView(me,16)}
+  checkNear();
+}
+
+// Alertes de proximité (100 m)
+const NEAR_KEY='cc-near', SEEN_KEY='cc-seen', RADIUS=100, AGAIN=12*3600e3;
+let nearOn=false, seen={}, swReg=null;
+try{nearOn=localStorage.getItem(NEAR_KEY)==='1';seen=JSON.parse(localStorage.getItem(SEEN_KEY)||'{}')}catch(e){}
+const nearBtn=document.getElementById('t-near');
+function paintNear(){nearBtn.setAttribute('aria-pressed',nearOn);nearBtn.textContent=nearOn?'🔔 Alertes activées':'🔕 Alertes à 100 m'}
+paintNear();
+if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').then(r=>swReg=r).catch(()=>{});
+  navigator.serviceWorker.addEventListener('message',e=>{const it=items[e.data&&e.data.open];if(it){map.setView([it.la,it.lo],Math.max(map.getZoom(),16));show(it)}});}
+const hm=location.hash.match(/^#p(\d+)$/); if(hm&&items[+hm[1]]) setTimeout(()=>{const it=items[+hm[1]];map.setView([it.la,it.lo],16);show(it)},500);
+nearBtn.onclick=async()=>{
+  nearOn=!nearOn;
+  if(nearOn && 'Notification' in window && Notification.permission==='default'){try{await Notification.requestPermission()}catch(e){}}
+  try{localStorage.setItem(NEAR_KEY,nearOn?'1':'0')}catch(e){}
+  paintNear();
+  if(nearOn){toast('Alertes activées','Tu seras prévenu à moins de 100 m d\'un point'+(('Notification' in window&&Notification.permission==='granted')?'.':', ici dans la carte (notifications non autorisées).'),null);checkNear()}
+};
+let tt=null;
+function toast(title,body,it){const t=document.getElementById('toast');t.innerHTML='';const b=document.createElement('b');b.textContent=title;t.append(b,document.createTextNode(body));t.hidden=false;t.onclick=()=>{t.hidden=true;if(it){map.setView([it.la,it.lo],Math.max(map.getZoom(),16));show(it)}};clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,9000)}
+function checkNear(){
+  if(!nearOn||!me) return;
+  const now=Date.now();
+  items.forEach((it,i)=>{
+    if(!on[it.k]) return;
+    if(dist(me,[it.la,it.lo])>RADIUS) return;
+    if(seen[it.n]&&now-seen[it.n]<AGAIN) return;
+    seen[it.n]=now;
+    const title=(EMO[it.n]||'📍')+' '+it.n, body=(it.date?it.date+' · ':'')+it.info;
+    if('Notification' in window && Notification.permission==='granted' && swReg){
+      swReg.showNotification(title,{body,icon:'/icon-192.png',badge:'/icon-192.png',tag:'cc-'+i,data:{id:i}}).catch(()=>toast(title,body,it));
+      if(document.visibilityState==='visible') toast(title,body,it);
+    } else toast(title,body,it);
+    try{navigator.vibrate&&navigator.vibrate(200)}catch(e){}
+  });
+  try{localStorage.setItem(SEEN_KEY,JSON.stringify(seen))}catch(e){}
 }
 function failed(){
   if(first){document.getElementById('count').textContent='Position indisponible · carte centrée sur Paris';}
