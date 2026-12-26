@@ -73,7 +73,7 @@ h1{font:600 20px/1 Fraunces,Georgia,serif;margin:0;padding:10px 14px;background:
   <div class="chips">
     <button class="chip" id="t-mon" aria-pressed="true"><i style="background:var(--mon)"></i>Monuments</button>
     <button class="chip" id="t-his" aria-pressed="true"><i style="background:var(--his)"></i>Ça s'est passé ici</button>
-    <button class="chip" id="t-near" aria-pressed="false">🔔 Alertes à 100 m</button>
+    <button class="chip" id="t-near" aria-pressed="false">🔕 Alertes de proximité</button>
   </div>
 </header>
 <div id="count">Chargement…</div>
@@ -441,11 +441,14 @@ function located(p){
 }
 
 // Alertes de proximité (100 m)
-const NEAR_KEY='cc-near', SEEN_KEY='cc-seen', RADIUS=100, AGAIN=12*3600e3;
+const NEAR_KEY='cc-near', SEEN_KEY='cc-seen', AGAIN=182*24*3600e3;
+// 100 m dans les zones denses (Paris, Rennes, boucle de la Seine), 3 km ailleurs
+const DENSE=[[48.815,48.903,2.224,2.470],[48.86,48.91,2.08,2.18],[48.08,48.14,-1.75,-1.62]];
+const radiusFor=it=>DENSE.some(([a,b,c,d])=>it.la>=a&&it.la<=b&&it.lo>=c&&it.lo<=d)?100:3000;
 let nearOn=false, seen={}, swReg=null;
 try{nearOn=localStorage.getItem(NEAR_KEY)==='1';seen=JSON.parse(localStorage.getItem(SEEN_KEY)||'{}')}catch(e){}
 const nearBtn=document.getElementById('t-near');
-function paintNear(){nearBtn.setAttribute('aria-pressed',nearOn);nearBtn.textContent=nearOn?'🔔 Alertes activées':'🔕 Alertes à 100 m'}
+function paintNear(){nearBtn.setAttribute('aria-pressed',nearOn);nearBtn.textContent=nearOn?'🔔 Alertes activées':'🔕 Alertes de proximité'}
 paintNear();
 if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').then(r=>swReg=r).catch(()=>{});
   navigator.serviceWorker.addEventListener('message',e=>{const it=items[e.data&&e.data.open];if(it){map.setView([it.la,it.lo],Math.max(map.getZoom(),16));show(it)}});}
@@ -455,7 +458,7 @@ nearBtn.onclick=async()=>{
   if(nearOn && 'Notification' in window && Notification.permission==='default'){try{await Notification.requestPermission()}catch(e){}}
   try{localStorage.setItem(NEAR_KEY,nearOn?'1':'0')}catch(e){}
   paintNear();
-  if(nearOn){toast('Alertes activées','Tu seras prévenu à moins de 100 m d\'un point'+(('Notification' in window&&Notification.permission==='granted')?'.':', ici dans la carte (notifications non autorisées).'),null);checkNear()}
+  if(nearOn){toast('Alertes activées','Tu seras prévenu à moins de 100 m d\'un point dans Paris, Rennes et la boucle de la Seine, et à moins de 3 km ailleurs'+(('Notification' in window&&Notification.permission==='granted')?'.':', ici dans la carte (notifications non autorisées).'),null);checkNear()}
 };
 let tt=null;
 function toast(title,body,it){const t=document.getElementById('toast');t.innerHTML='';const b=document.createElement('b');b.textContent=title;t.append(b,document.createTextNode(body));t.hidden=false;t.onclick=()=>{t.hidden=true;if(it){map.setView([it.la,it.lo],Math.max(map.getZoom(),16));show(it)}};clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,9000)}
@@ -464,10 +467,10 @@ function checkNear(){
   const now=Date.now();
   items.forEach((it,i)=>{
     if(!on[it.k]||hidden[it.n]) return;
-    if(dist(me,[it.la,it.lo])>RADIUS) return;
+    const d=dist(me,[it.la,it.lo]); if(d>radiusFor(it)) return;
     if(seen[it.n]&&now-seen[it.n]<AGAIN) return;
     seen[it.n]=now;
-    const title=(EMO[it.n]||'📍')+' '+it.n, body=(it.date?it.date+' · ':'')+it.info;
+    const title=(EMO[it.n]||'📍')+' '+it.n+(d>=1000?' · à '+fmt(d):''), body=(it.date?it.date+' · ':'')+it.info;
     if('Notification' in window && Notification.permission==='granted' && swReg){
       swReg.showNotification(title,{body,icon:'/icon-192.png',badge:'/icon-192.png',tag:'cc-'+i,data:{id:i}}).catch(()=>toast(title,body,it));
       if(document.visibilityState==='visible') toast(title,body,it);
