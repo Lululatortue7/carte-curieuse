@@ -422,7 +422,7 @@ function refresh(){
   }
   document.getElementById('count').textContent = n+' lieu'+(n>1?'x':'')+' ici'+(z<14?' · zoome pour en voir plus':'');
 }
-map.on('zoomend moveend',refresh);
+map.on('zoomend moveend',()=>{refresh();nearStatus()});
 
 ['mon','his'].forEach(k=>{
   const b=document.getElementById('t-'+k);
@@ -450,7 +450,7 @@ try{nearOn=localStorage.getItem(NEAR_KEY)==='1';seen=JSON.parse(localStorage.get
 const nearBtn=document.getElementById('t-near');
 function paintNear(){nearBtn.setAttribute('aria-pressed',nearOn);nearBtn.textContent=nearOn?'🔔 Alertes activées':'🔕 Alertes de proximité'}
 paintNear();
-if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').then(r=>swReg=r).catch(()=>{});
+if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').then(r=>{r.update().catch(()=>{})}).catch(()=>{});navigator.serviceWorker.ready.then(r=>swReg=r);
   navigator.serviceWorker.addEventListener('message',e=>{const it=items[e.data&&e.data.open];if(it){map.setView([it.la,it.lo],Math.max(map.getZoom(),16));show(it)}});}
 const hm=location.hash.match(/^#p(\d+)$/); if(hm&&items[+hm[1]]) setTimeout(()=>{const it=items[+hm[1]];map.setView([it.la,it.lo],16);show(it)},500);
 nearBtn.onclick=async()=>{
@@ -458,10 +458,29 @@ nearBtn.onclick=async()=>{
   if(nearOn && 'Notification' in window && Notification.permission==='default'){try{await Notification.requestPermission()}catch(e){}}
   try{localStorage.setItem(NEAR_KEY,nearOn?'1':'0')}catch(e){}
   paintNear();
-  if(nearOn){toast('Alertes activées','Tu seras prévenu à moins de 100 m d\'un point dans Paris, Rennes et la boucle de la Seine, et à moins de 3 km ailleurs'+(('Notification' in window&&Notification.permission==='granted')?'.':', ici dans la carte (notifications non autorisées).'),null);checkNear()}
+  if(nearOn){
+    const perm=('Notification' in window)?Notification.permission:'absent';
+    if(perm==='granted'){setTimeout(()=>notify('✅ Alertes activées','Les notifications fonctionnent. Tu seras prévenu près des points.',null,'test'),300)}
+    else if(perm==='denied'){toast('Notifications bloquées',' Autorise-les dans les paramètres du site (cadenas à côté de l\'adresse, puis Notifications). En attendant, les alertes s\'afficheront dans la carte.',null);checkNear();nearStatus();return}
+    nearStatus();
+    toast('Alertes activées','Tu seras prévenu à moins de 100 m d\'un point dans Paris, Rennes et la boucle de la Seine, et à moins de 3 km ailleurs'+(('Notification' in window&&Notification.permission==='granted')?'.':', ici dans la carte (notifications non autorisées).'),null);checkNear()}
 };
 let tt=null;
 function toast(title,body,it){const t=document.getElementById('toast');t.innerHTML='';const b=document.createElement('b');b.textContent=title;t.append(b,document.createTextNode(body));t.hidden=false;t.onclick=()=>{t.hidden=true;if(it){map.setView([it.la,it.lo],Math.max(map.getZoom(),16));show(it)}};clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,9000)}
+function notify(title,body,it,i){
+  if('Notification' in window && Notification.permission==='granted' && swReg){
+    return swReg.showNotification(title,{body,icon:'/icon-192.png',badge:'/icon-192.png',tag:'cc-'+i,data:{id:i},vibrate:[200,100,200]}).then(()=>true).catch(()=>{toast(title,body,it);return false});
+  }
+  toast(title,body,it);return Promise.resolve(false);
+}
+function nearStatus(){
+  if(!nearOn) return;
+  const c=document.getElementById('count');
+  if(!me){c.textContent='🔔 Alertes activées · en attente de ta position…';return}
+  let best=null,bd=1e12;
+  items.forEach(it=>{if(!on[it.k]||hidden[it.n])return;const d=dist(me,[it.la,it.lo]);if(d<bd){bd=d;best=it}});
+  if(best){const r=radiusFor(best);c.textContent='🔔 Plus proche : '+best.n+' à '+fmt(bd)+(bd<=r?(seen[best.n]?' · déjà signalé':' · alerte envoyée'):' · alerte à '+fmt(r));}
+}
 function checkNear(){
   if(!nearOn||!me) return;
   const now=Date.now();
@@ -471,13 +490,11 @@ function checkNear(){
     if(seen[it.n]&&now-seen[it.n]<AGAIN) return;
     seen[it.n]=now;
     const title=(EMO[it.n]||'📍')+' '+it.n+(d>=1000?' · à '+fmt(d):''), body=(it.date?it.date+' · ':'')+it.info;
-    if('Notification' in window && Notification.permission==='granted' && swReg){
-      swReg.showNotification(title,{body,icon:'/icon-192.png',badge:'/icon-192.png',tag:'cc-'+i,data:{id:i}}).catch(()=>toast(title,body,it));
-      if(document.visibilityState==='visible') toast(title,body,it);
-    } else toast(title,body,it);
+    notify(title,body,it,i).then(ok=>{if(ok&&document.visibilityState==='visible')toast(title,body,it)});
     try{navigator.vibrate&&navigator.vibrate(200)}catch(e){}
   });
   try{localStorage.setItem(SEEN_KEY,JSON.stringify(seen))}catch(e){}
+  setTimeout(nearStatus,50);
 }
 function failed(){
   if(first){document.getElementById('count').textContent='Position indisponible · carte centrée sur Paris';}
