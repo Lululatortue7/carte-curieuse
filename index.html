@@ -446,7 +446,7 @@ const NEAR_KEY='cc-near', SEEN_KEY='cc-seen', AGAIN=182*24*3600e3;
 const DENSE=[[48.815,48.903,2.224,2.470],[48.86,48.91,2.08,2.18],[48.08,48.14,-1.75,-1.62]];
 const radiusFor=it=>DENSE.some(([a,b,c,d])=>it.la>=a&&it.la<=b&&it.lo>=c&&it.lo<=d)?100:3000;
 let nearOn=false, seen={}, swReg=null;
-try{nearOn=localStorage.getItem(NEAR_KEY)==='1';seen=JSON.parse(localStorage.getItem(SEEN_KEY)||'{}')}catch(e){}
+try{nearOn=localStorage.getItem(NEAR_KEY)==='1';seen=JSON.parse(localStorage.getItem(SEEN_KEY)||'{}');if(localStorage.getItem('cc-seen-v')!=='2'){seen={};localStorage.setItem(SEEN_KEY,'{}');localStorage.setItem('cc-seen-v','2')}}catch(e){}
 const nearBtn=document.getElementById('t-near');
 function paintNear(){nearBtn.setAttribute('aria-pressed',nearOn);nearBtn.textContent=nearOn?'🔔 Alertes activées':'🔕 Alertes de proximité'}
 paintNear();
